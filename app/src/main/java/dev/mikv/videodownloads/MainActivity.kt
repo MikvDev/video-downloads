@@ -74,11 +74,13 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> quality.isEnabled = !checked }
         }
         updateButton = Button(this).apply {
-            text = "Verificar atualizações"
+            text = "Verificar atualizações"; isAllCaps=false; setTextColor(Color.rgb(45,19,95))
+            background = GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }
             setOnClickListener { checkForUpdates() }
         }
         button = Button(this).apply {
-            text = "Baixar"
+            text = "Baixar vídeo"; isAllCaps=false; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(Color.rgb(236,41,56)); cornerRadius=dp(12).toFloat() }
             setOnClickListener { startDownload() }
         }
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
@@ -87,24 +89,24 @@ class MainActivity : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            setPadding(20, 24, 20, 32)
+            setPadding(dp(20), dp(24), dp(20), dp(32))
             setBackgroundColor(Color.rgb(250,250,250))
             addView(TextView(this@MainActivity).apply { text = "VIDEO DOWNLOADS"; textSize=12f; setTextColor(Color.rgb(236,41,56)); typeface=Typeface.DEFAULT_BOLD })
-            addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,12,0,16) })
-            val inputCard = LinearLayout(this).apply { orientation=VERTICAL; setPadding(16,16,16,16); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=16f } }
+            addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; tag="display-title"; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,dp(12),0,dp(16)) })
+            val inputCard = LinearLayout(this).apply { orientation=VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
             inputCard.addView(url)
             addView(inputCard)
-            previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setOnClickListener { loadPreview() } }
+            previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setTextColor(Color.rgb(45,19,95)); background=GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }; setOnClickListener { loadPreview() } }
             addView(previewButton)
             previewCard = LinearLayout(this).apply { orientation=VERTICAL; visibility=View.GONE; setPadding(16,16,16,16); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=16f } }
             previewImage = ImageView(this@MainActivity).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
-            previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, 180))
-            previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,12,0,4) }
+            previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, dp(180)))
+            previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(4)) }
             previewMeta = TextView(this@MainActivity).apply { textSize=13f; setTextColor(Color.DKGRAY) }
             previewCard.addView(previewTitle); previewCard.addView(previewMeta)
             addView(previewCard)
-            addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo"; textSize=12f; setTextColor(Color.DKGRAY); setPadding(0,16,0,0) })
+            addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo"; textSize=12f; setTextColor(Color.DKGRAY); setPadding(0,dp(16),0,0) })
             addView(quality)
             addView(audio)
             addView(button)
@@ -112,6 +114,7 @@ class MainActivity : Activity() {
             addView(bar)
             addView(status)
         })
+        loadFonts(window.decorView)
         readShared(intent)
         requestNotificationPermission()
     }
