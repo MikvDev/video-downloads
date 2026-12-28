@@ -74,6 +74,9 @@ class DownloadService : Service() {
             }
             val request = YoutubeDLRequest(link).apply {
                 addOption("--no-playlist")
+                // Prioriza resolução e FPS; em empate, prefere H.264 para melhor compatibilidade
+                // com decodificação por hardware em celulares Android.
+                addOption("--format-sort", "res,fps,+codec:avc:m4a")
                 addOption("-o", "${dir.absolutePath}/%(title).80s.%(ext)s")
                 if (audio) {
                     addOption("-x")
