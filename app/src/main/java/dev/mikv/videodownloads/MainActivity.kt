@@ -100,7 +100,7 @@ class MainActivity : Activity() {
             addView(inputCard, spaced())
             previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setTextColor(Color.rgb(45,19,95)); background=GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }; setOnClickListener { loadPreview() } }
             addView(previewButton, spaced())
-            previewCard = LinearLayout(this@MainActivity).apply { orientation=VERTICAL; visibility=View.GONE; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
+            previewCard = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; visibility=View.GONE; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             previewImage = ImageView(this@MainActivity).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
             previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, dp(180)))
             previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(4)) }
