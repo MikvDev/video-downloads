@@ -153,7 +153,15 @@ class MainActivity : Activity() {
                 }
 
                 YoutubeDL.getInstance().execute(request, "download") { progress, _, _ ->
-                    ui { bar.progress = progress.toInt().coerceIn(0, 100) }
+                    // Soma também os arquivos temporários (.part) enquanto o yt-dlp baixa.
+                    val downloadedBytes = dir.walkTopDown()
+                        .filter { it.isFile }
+                        .sumOf { it.length() }
+                    val percentage = progress.toInt().coerceIn(0, 100)
+                    ui {
+                        bar.progress = percentage
+                        status.text = "Baixado: ${formatBytes(downloadedBytes)} • $percentage%"
+                    }
                 }
 
                 val files = dir.listFiles().orEmpty().filter { it.isFile }
@@ -167,6 +175,15 @@ class MainActivity : Activity() {
                 dir.deleteRecursively()
                 ui { button.isEnabled = true }
             }
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024) {
+            String.format("%.2f GB", mb / 1024.0)
+        } else {
+            String.format("%.1f MB", mb)
         }
     }
 
