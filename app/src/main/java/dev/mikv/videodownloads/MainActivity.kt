@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(250,250,250))
             addView(TextView(this@MainActivity).apply { text = "VIDEO DOWNLOADS"; textSize=12f; setTextColor(Color.rgb(236,41,56)); typeface=Typeface.DEFAULT_BOLD })
             addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; tag="display-title"; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,dp(12),0,dp(16)) })
-            val inputCard = LinearLayout(this).apply { orientation=VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
+            val inputCard = LinearLayout(this@MainActivity).apply { orientation=VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
             inputCard.addView(url)
             addView(inputCard)
