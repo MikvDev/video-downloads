@@ -227,6 +227,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun formatBytes(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024) String.format("%.2f GB", mb / 1024.0)
+        else String.format("%.1f MB", mb)
+    }
+
     private fun readShared(intent: Intent) {
         intent.getStringExtra(Intent.EXTRA_TEXT)?.let { url.setText(it) }
     }
