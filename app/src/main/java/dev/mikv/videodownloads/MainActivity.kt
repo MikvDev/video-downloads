@@ -1,18 +1,17 @@
 package dev.mikv.videodownloads
 
+import android.Manifest
 import android.app.Activity
-import android.content.ContentValues
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.view.View
 import android.widget.*
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
-import java.io.File
-import kotlin.concurrent.thread
+import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
     private lateinit var url: EditText
@@ -21,6 +20,7 @@ class MainActivity : Activity() {
     private lateinit var button: Button
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
+    private var receiverRegistered = false
 
     private val qualityOptions = listOf(
         "Melhor qualidade disponível",
@@ -29,37 +29,34 @@ class MainActivity : Activity() {
         "Até 480p"
     )
 
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadService.ACTION_PROGRESS) return
+            val progress = intent.getIntExtra(DownloadService.EXTRA_PROGRESS, 0)
+            val message = intent.getStringExtra(DownloadService.EXTRA_MESSAGE) ?: "Baixando…"
+            bar.progress = progress.coerceIn(0, 100)
+            status.text = message
+            button.isEnabled = intent.getBooleanExtra(DownloadService.EXTRA_FINISHED, false)
+        }
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-
-        url = EditText(this).apply {
-            hint = "Cole o link do vídeo"
-            setSingleLine()
-        }
-
+        url = EditText(this).apply { hint = "Cole o link do vídeo"; setSingleLine() }
         quality = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_item,
-                qualityOptions
-            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, qualityOptions)
+                .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         }
-
         audio = CheckBox(this).apply {
             text = "Somente áudio (MP3)"
             setOnCheckedChangeListener { _, checked -> quality.isEnabled = !checked }
         }
-
         button = Button(this).apply {
             text = "Baixar"
-            isEnabled = false
-            setOnClickListener { download() }
+            setOnClickListener { startDownload() }
         }
-
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-        }
-        status = TextView(this).apply { text = "Preparando…" }
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        status = TextView(this).apply { text = "Pronto" }
 
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -73,28 +70,24 @@ class MainActivity : Activity() {
             addView(bar)
             addView(status)
         })
-
         readShared(intent)
+        requestNotificationPermission()
+    }
 
-        thread {
-            try {
-                YoutubeDL.getInstance().init(applicationContext)
-                FFmpeg.getInstance().init(applicationContext)
-                // Atualiza o yt-dlp; se a atualização falhar, usa a versão incluída.
-                runCatching {
-                    YoutubeDL.getInstance().updateYoutubeDL(
-                        applicationContext,
-                        YoutubeDL.UpdateChannel.STABLE
-                    )
-                }
-                ui {
-                    button.isEnabled = true
-                    status.text = "Pronto"
-                }
-            } catch (e: Exception) {
-                ui { status.text = "Erro ao iniciar: ${e.message}" }
-            }
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(DownloadService.ACTION_PROGRESS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(downloadReceiver, filter)
+        receiverRegistered = true
+    }
+
+    override fun onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(downloadReceiver)
+            receiverRegistered = false
         }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,101 +96,37 @@ class MainActivity : Activity() {
         readShared(intent)
     }
 
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+        }
+    }
+
     private fun readShared(intent: Intent) {
         intent.getStringExtra(Intent.EXTRA_TEXT)?.let { url.setText(it) }
     }
 
-    private fun ui(block: () -> Unit) = runOnUiThread(block)
-
-    private fun formatForQuality(position: Int): String = when (position) {
-        1 -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]"
-        2 -> "bestvideo[height<=720]+bestaudio/best[height<=720]"
-        3 -> "bestvideo[height<=480]+bestaudio/best[height<=480]"
-        else -> "bestvideo+bestaudio/best"
-    }
-
-    private fun download() {
+    private fun startDownload() {
         val link = Regex("https?://\\S+").find(url.text)?.value
         if (link == null) {
             status.text = "Link inválido"
             return
         }
-
-        val mp3 = audio.isChecked
-        val selectedFormat = formatForQuality(quality.selectedItemPosition)
-
         button.isEnabled = false
         bar.progress = 0
-        status.text = "Baixando…"
-
-        thread {
-            val dir = File(cacheDir, "dl").apply {
-                deleteRecursively()
-                mkdirs()
-            }
-
-            try {
-                val request = YoutubeDLRequest(link).apply {
-                    addOption("--no-playlist")
-                    addOption("-o", "${dir.absolutePath}/%(title).80s.%(ext)s")
-
-                    if (mp3) {
-                        addOption("-x")
-                        addOption("--audio-format", "mp3")
-                        addOption("--audio-quality", "0")
-                    } else {
-                        // Seleciona vídeo e áudio separadamente para permitir a melhor resolução
-                        // e os melhores codecs disponíveis; o FFmpeg faz a junção quando necessário.
-                        addOption("-f", selectedFormat)
-                    }
-                }
-
-                YoutubeDL.getInstance().execute(request, "download") { progress, _, _ ->
-                    // Soma também os arquivos temporários (.part) enquanto o yt-dlp baixa.
-                    val downloadedBytes = dir.walkTopDown()
-                        .filter { it.isFile }
-                        .sumOf { it.length() }
-                    val percentage = progress.toInt().coerceIn(0, 100)
-                    ui {
-                        bar.progress = percentage
-                        status.text = "Baixado: ${formatBytes(downloadedBytes)} • $percentage%"
-                    }
-                }
-
-                val files = dir.listFiles().orEmpty().filter { it.isFile }
-                check(files.isNotEmpty()) { "nenhum arquivo gerado" }
-                files.forEach { save(it) }
-
-                ui { status.text = "Salvo em Downloads" }
-            } catch (e: Exception) {
-                ui { status.text = "Erro: ${e.message}" }
-            } finally {
-                dir.deleteRecursively()
-                ui { button.isEnabled = true }
-            }
+        status.text = "Iniciando download…"
+        val serviceIntent = Intent(this, DownloadService::class.java).apply {
+            putExtra(DownloadService.EXTRA_URL, link)
+            putExtra(DownloadService.EXTRA_AUDIO, audio.isChecked)
+            putExtra(DownloadService.EXTRA_QUALITY, quality.selectedItemPosition)
         }
-    }
-
-    private fun formatBytes(bytes: Long): String {
-        val mb = bytes / (1024.0 * 1024.0)
-        return if (mb >= 1024) {
-            String.format("%.2f GB", mb / 1024.0)
-        } else {
-            String.format("%.1f MB", mb)
-        }
-    }
-
-    private fun save(file: File) {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        }
-
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("não foi possível salvar")
-
-        contentResolver.openOutputStream(uri)!!.use { output ->
-            file.inputStream().use { input -> input.copyTo(output) }
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent)
+        } catch (e: Exception) {
+            button.isEnabled = true
+            status.text = "Não foi possível iniciar: ${e.message}"
         }
     }
 }
