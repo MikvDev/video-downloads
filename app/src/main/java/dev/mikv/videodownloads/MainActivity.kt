@@ -1,5 +1,12 @@
 package dev.mikv.videodownloads
 
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONArray
 import android.Manifest
 import android.net.Uri
 import android.os.Environment
@@ -29,6 +36,11 @@ class MainActivity : Activity() {
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
     private lateinit var updateButton: Button
+    private lateinit var previewButton: Button
+    private lateinit var previewCard: LinearLayout
+    private lateinit var previewImage: ImageView
+    private lateinit var previewTitle: TextView
+    private lateinit var previewMeta: TextView
     private var pendingApk: java.io.File? = null
     private var receiverRegistered = false
 
@@ -75,9 +87,24 @@ class MainActivity : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            setPadding(48, 48, 48, 48)
-            addView(url)
-            addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo" })
+            setPadding(20, 24, 20, 32)
+            setBackgroundColor(Color.rgb(250,250,250))
+            addView(TextView(this@MainActivity).apply { text = "VIDEO DOWNLOADS"; textSize=12f; setTextColor(Color.rgb(236,41,56)); typeface=Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,12,0,16) })
+            val inputCard = LinearLayout(this).apply { orientation=VERTICAL; setPadding(16,16,16,16); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=16f } }
+            inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
+            inputCard.addView(url)
+            addView(inputCard)
+            previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setOnClickListener { loadPreview() } }
+            addView(previewButton)
+            previewCard = LinearLayout(this).apply { orientation=VERTICAL; visibility=View.GONE; setPadding(16,16,16,16); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=16f } }
+            previewImage = ImageView(this@MainActivity).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
+            previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, 180))
+            previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,12,0,4) }
+            previewMeta = TextView(this@MainActivity).apply { textSize=13f; setTextColor(Color.DKGRAY) }
+            previewCard.addView(previewTitle); previewCard.addView(previewMeta)
+            addView(previewCard)
+            addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo"; textSize=12f; setTextColor(Color.DKGRAY); setPadding(0,16,0,0) })
             addView(quality)
             addView(audio)
             addView(button)
@@ -93,7 +120,7 @@ class MainActivity : Activity() {
         super.onStart()
         val filter = IntentFilter(DownloadService.ACTION_PROGRESS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(downloadReceiver, filter)
+        else { @Suppress("DEPRECATION") registerReceiver(downloadReceiver, filter) }
         receiverRegistered = true
     }
 
@@ -114,43 +141,80 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun loadPreview() {
+        val linkValue = Regex("https?://\\S+").find(url.text)?.value
+        if (linkValue == null) { status.text = "Cole um link válido primeiro."; return }
+        previewButton.isEnabled = false
+        previewButton.text = "Buscando informações…"
+        Thread {
+            try {
+                YoutubeDL.getInstance().init(applicationContext)
+                val request = YoutubeDLRequest(linkValue).apply {
+                    addOption("--dump-single-json"); addOption("--skip-download")
+                    addOption("--no-playlist"); addOption("--no-warnings")
+                }
+                val info = JSONObject(YoutubeDL.getInstance().execute(request).out)
+                val title = info.optString("title", "Vídeo encontrado")
+                val uploader = info.optString("uploader", info.optString("channel", ""))
+                val seconds = info.optDouble("duration", 0.0).toInt()
+                val duration = if (seconds > 0) "%d:%02d".format(seconds/60, seconds%60) else ""
+                var bitmap: android.graphics.Bitmap? = null
+                val thumbnail = info.optString("thumbnail", "")
+                if (thumbnail.startsWith("http")) try { URL(thumbnail).openStream().use { bitmap = BitmapFactory.decodeStream(it) } } catch (_: Exception) {}
+                runOnUiThread {
+                    previewTitle.text = title
+                    previewMeta.text = listOf(uploader, duration).filter { it.isNotBlank() }.joinToString(" • ")
+                    previewImage.setImageBitmap(bitmap)
+                    previewCard.visibility = View.VISIBLE
+                    status.text = "Prévia carregada."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Não foi possível carregar a prévia: " + (e.message ?: "erro desconhecido") }
+            } finally {
+                runOnUiThread { previewButton.isEnabled = true; previewButton.text = "Atualizar prévia" }
+            }
+        }.start()
+    }
+
     private fun checkForUpdates() {
         updateButton.isEnabled = false
         status.text = "Verificando atualizações…"
         Thread {
             try {
-                val connection = (URL("https://api.github.com/repos/MikvDev/video-downloads/releases/latest").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 15000
+                val connection = (URL("https://api.github.com/repos/MikvDev/video-downloads/releases").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000; readTimeout = 15000
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "VideoDownloads-Android")
                 }
-                val releaseText = connection.inputStream.bufferedReader().use { it.readText() }
+                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
-                val release = JSONObject(releaseText)
+                var release: JSONObject? = null
+                var downloadUrl: String? = null
+                for (i in 0 until releases.length()) {
+                    val candidate = releases.getJSONObject(i)
+                    if (candidate.optBoolean("draft") || candidate.optBoolean("prerelease")) continue
+                    val assets = candidate.optJSONArray("assets") ?: continue
+                    for (j in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(j)
+                        if (asset.optString("name") == "video-downloads.apk") {
+                            release = candidate
+                            downloadUrl = asset.optString("browser_download_url")
+                            break
+                        }
+                    }
+                    if (downloadUrl != null) break
+                }
+                if (release == null || downloadUrl.isNullOrBlank()) {
+                    runOnUiThread { status.text = "Nenhuma atualização instalável publicada. A Release precisa conter video-downloads.apk." }
+                    return@Thread
+                }
                 val latestTag = release.optString("tag_name").removePrefix("v")
                 val currentVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-                val latestParts = latestTag.split(".").map { it.toIntOrNull() ?: 0 }
-                val currentParts = currentVersion.split(".").map { it.toIntOrNull() ?: 0 }
-                val newer = (0 until maxOf(latestParts.size, currentParts.size)).firstNotNullOfOrNull { i ->
-                    val latest = latestParts.getOrElse(i) { 0 }
-                    val current = currentParts.getOrElse(i) { 0 }
-                    if (latest != current) latest > current else null
-                } ?: false
-                if (!newer) {
+                if (compareVersions(latestTag, currentVersion) <= 0) {
                     runOnUiThread { status.text = "Você já está na versão mais recente ($currentVersion)." }
                     return@Thread
                 }
-                val assets = release.getJSONArray("assets")
-                var downloadUrl: String? = null
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    if (asset.optString("name") == "video-downloads.apk") {
-                        downloadUrl = asset.optString("browser_download_url")
-                        break
-                    }
-                }
-                if (downloadUrl.isNullOrBlank()) error("APK não encontrado na publicação.")
                 runOnUiThread { status.text = "Nova versão $latestTag encontrada. Baixando…" }
                 val apkConnection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
@@ -191,6 +255,17 @@ class MainActivity : Activity() {
                 runOnUiThread { updateButton.isEnabled = true }
             }
         }.start()
+    }
+
+
+    private fun compareVersions(a: String, b: String): Int {
+        val av = a.split(".").map { it.toIntOrNull() ?: 0 }
+        val bv = b.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(av.size, bv.size)) {
+            val diff = av.getOrElse(i) { 0 }.compareTo(bv.getOrElse(i) { 0 })
+            if (diff != 0) return diff
+        }
+        return 0
     }
 
     private fun installApk(apk: java.io.File) {
@@ -243,6 +318,7 @@ class MainActivity : Activity() {
             status.text = "Link inválido"
             return
         }
+        url.text.clear()
         button.isEnabled = false
         bar.progress = 0
         status.text = "Iniciando download…"
