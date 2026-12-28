@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         status = TextView(this).apply { text = "Pronto" }
 
-        setContentView(LinearLayout(this).apply {
+        setContentView(ScrollView(this).apply { addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             setPadding(dp(20), dp(24), dp(20), dp(32))
@@ -113,7 +113,7 @@ class MainActivity : Activity() {
             addView(updateButton)
             addView(bar)
             addView(status)
-        })
+        }) })
         loadFonts(window.decorView)
         readShared(intent)
         requestNotificationPermission()
