@@ -25,6 +25,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import androidx.core.content.ContextCompat
 
@@ -93,7 +94,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(250,250,250))
             addView(TextView(this@MainActivity).apply { text = "VIDEO DOWNLOADS"; textSize=12f; setTextColor(Color.rgb(236,41,56)); typeface=Typeface.DEFAULT_BOLD })
             addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; tag="display-title"; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,dp(12),0,dp(16)) })
-            val inputCard = LinearLayout(this@MainActivity).apply { orientation=VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
+            val inputCard = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
             inputCard.addView(url)
             addView(inputCard, spaced())
@@ -144,6 +145,33 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun spaced(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(16) }
+
+    // Apply available system sans-serif fonts safely; custom font assets can replace these
+    // without making the screen dependent on a network request during startup.
+    private fun loadFonts(root: View) {
+        val bodyTypeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        val headingTypeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+
+        fun applyToView(view: View) {
+            if (view is TextView) view.typeface = bodyTypeface
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) {
+                    applyToView(view.getChildAt(index))
+                }
+            }
+        }
+
+        applyToView(root)
+        root.findViewWithTag<TextView>("display-title")?.typeface = headingTypeface
+    }
 
     private fun loadPreview() {
         val linkValue = Regex("https?://\\S+").find(url.text)?.value
