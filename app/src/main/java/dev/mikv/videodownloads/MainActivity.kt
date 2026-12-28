@@ -96,23 +96,23 @@ class MainActivity : Activity() {
             val inputCard = LinearLayout(this@MainActivity).apply { orientation=VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
             inputCard.addView(url)
-            addView(inputCard)
+            addView(inputCard, spaced())
             previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setTextColor(Color.rgb(45,19,95)); background=GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }; setOnClickListener { loadPreview() } }
-            addView(previewButton)
+            addView(previewButton, spaced())
             previewCard = LinearLayout(this@MainActivity).apply { orientation=VERTICAL; visibility=View.GONE; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
             previewImage = ImageView(this@MainActivity).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
             previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, dp(180)))
             previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(4)) }
             previewMeta = TextView(this@MainActivity).apply { textSize=13f; setTextColor(Color.DKGRAY) }
             previewCard.addView(previewTitle); previewCard.addView(previewMeta)
-            addView(previewCard)
+            addView(previewCard, spaced())
             addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo"; textSize=12f; setTextColor(Color.DKGRAY); setPadding(0,dp(16),0,0) })
-            addView(quality)
-            addView(audio)
-            addView(button)
-            addView(updateButton)
-            addView(bar)
-            addView(status)
+            addView(quality, spaced())
+            addView(audio, spaced())
+            addView(button, spaced())
+            addView(updateButton, spaced())
+            addView(bar, spaced())
+            addView(status, spaced())
         }) })
         loadFonts(window.decorView)
         readShared(intent)
