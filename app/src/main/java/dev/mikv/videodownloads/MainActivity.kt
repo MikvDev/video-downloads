@@ -116,6 +116,7 @@ class MainActivity : Activity() {
             addView(status, spaced())
         }) })
         loadFonts(window.decorView)
+        applyLinearTheme()
         readShared(intent)
         requestNotificationPermission()
     }
@@ -171,6 +172,90 @@ class MainActivity : Activity() {
 
         applyToView(root)
         root.findViewWithTag<TextView>("display-title")?.typeface = headingTypeface
+    }
+
+
+    // Linear-inspired dark visual system: near-black canvas, restrained surfaces,
+    // muted secondary text, subtle borders and pill-shaped actions.
+    private fun applyLinearTheme() {
+        val canvas = Color.rgb(8, 9, 10)       // #08090a
+        val foreground = Color.rgb(247, 248, 248) // #f7f8f8
+        val muted = Color.rgb(138, 143, 152)   // #8a8f98
+        val surface = Color.rgb(15, 16, 17)    // #0f1011
+        val secondary = Color.rgb(21, 22, 22)  // #151616
+        val border = Color.rgb(35, 37, 42)     // #23252a
+
+        window.statusBarColor = canvas
+        window.navigationBarColor = canvas
+        window.decorView.setBackgroundColor(canvas)
+
+        fun rounded(color: Int, radiusDp: Int, stroke: Int? = null) =
+            GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(radiusDp).toFloat()
+                if (stroke != null) setStroke(dp(1), stroke)
+            }
+
+        fun style(view: View) {
+            if (view is LinearLayout) view.setBackgroundColor(canvas)
+            when (view) {
+                is Button -> {
+                    val primary = view === button
+                    view.isAllCaps = false
+                    view.textSize = 14f
+                    view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    view.setTextColor(if (primary) canvas else foreground)
+                    view.background = rounded(if (primary) Color.rgb(229, 229, 230) else secondary, 999)
+                    view.setPadding(dp(16), 0, dp(16), 0)
+                    view.minHeight = dp(40)
+                    view.elevation = 0f
+                }
+                is EditText -> {
+                    view.setTextColor(foreground)
+                    view.setHintTextColor(muted)
+                    view.textSize = 15f
+                    view.background = rounded(secondary, 8, border)
+                    view.setPadding(dp(12), dp(12), dp(12), dp(12))
+                }
+                is CheckBox -> {
+                    view.setTextColor(foreground)
+                    view.textSize = 14f
+                    view.buttonTintList = android.content.res.ColorStateList.valueOf(muted)
+                }
+                is TextView -> {
+                    view.setTextColor(foreground)
+                    if (view.textSize < 13f) view.setTextColor(muted)
+                }
+                is ProgressBar -> {
+                    view.progressTintList = android.content.res.ColorStateList.valueOf(foreground)
+                    view.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(border)
+                }
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) style(view.getChildAt(index))
+            }
+        }
+
+        style(window.decorView)
+        url.setHint("Cole o link do vídeo")
+        status.setTextColor(muted)
+        previewMeta.setTextColor(muted)
+        previewTitle.setTextColor(foreground)
+        previewTitle.textSize = 16f
+        previewCard.background = rounded(surface, 12, border)
+
+        // Give the two content panels the same quiet surface treatment.
+        fun stylePanels(view: View) {
+            if (view is LinearLayout && view !== (window.decorView as? ViewGroup)) {
+                val containsInput = (0 until view.childCount).any { view.getChildAt(it) === url }
+                val containsPreview = (0 until view.childCount).any { view.getChildAt(it) === previewImage }
+                if (containsInput || containsPreview) view.background = rounded(surface, 12, border)
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) stylePanels(view.getChildAt(index))
+            }
+        }
+        stylePanels(window.decorView)
     }
 
     private fun loadPreview() {
