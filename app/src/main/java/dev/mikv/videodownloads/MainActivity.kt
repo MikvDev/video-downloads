@@ -63,8 +63,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private lateinit var homeTab: Button
+    private lateinit var downloadsTab: Button
+    private lateinit var homeContent: LinearLayout
+    private lateinit var downloadsContent: LinearLayout
+    private lateinit var storageSummary: TextView
+    private lateinit var storageProgress: ProgressBar
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        buildScreen()
+        loadFonts(window.decorView)
+        applyReferenceTheme()
+        readShared(intent)
+        requestNotificationPermission()
+    }
+
+    private fun buildScreen() {
         url = EditText(this).apply { hint = "Cole o link do vídeo"; setSingleLine() }
         quality = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, qualityOptions)
@@ -74,51 +89,281 @@ class MainActivity : Activity() {
             text = "Somente áudio (MP3)"
             setOnCheckedChangeListener { _, checked -> quality.isEnabled = !checked }
         }
+        button = Button(this).apply {
+            text = "↓  Baixar vídeo"; isAllCaps = false
+            setOnClickListener { startDownload() }
+        }
         updateButton = Button(this).apply {
-            text = "Verificar atualizações"; isAllCaps=false; setTextColor(Color.rgb(45,19,95))
-            background = GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }
+            text = "Verificar atualizações"; isAllCaps = false
             setOnClickListener { checkForUpdates() }
         }
-        button = Button(this).apply {
-            text = "Baixar vídeo"; isAllCaps=false; setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { setColor(Color.rgb(236,41,56)); cornerRadius=dp(12).toFloat() }
-            setOnClickListener { startDownload() }
+        previewButton = Button(this).apply {
+            text = "Pré-visualizar vídeo"; isAllCaps = false
+            setOnClickListener { loadPreview() }
         }
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         status = TextView(this).apply { text = "Pronto" }
-
-        setContentView(ScrollView(this).apply { addView(LinearLayout(this@MainActivity).apply {
+        previewCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            setPadding(dp(20), dp(24), dp(20), dp(32))
-            setBackgroundColor(Color.rgb(250,250,250))
-            addView(TextView(this@MainActivity).apply { text = "VIDEO DOWNLOADS"; textSize=12f; setTextColor(Color.rgb(236,41,56)); typeface=Typeface.DEFAULT_BOLD })
-            addView(TextView(this@MainActivity).apply { text = "Baixe com qualidade."; tag="display-title"; textSize=25f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.create("sans-serif-medium",Typeface.BOLD); setPadding(0,dp(12),0,dp(16)) })
-            val inputCard = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
-            inputCard.addView(TextView(this@MainActivity).apply { text="LINK DO VÍDEO"; textSize=11f; setTextColor(Color.DKGRAY) })
-            inputCard.addView(url)
-            addView(inputCard, spaced())
-            previewButton = Button(this@MainActivity).apply { text="Pré-visualizar vídeo"; isAllCaps=false; setTextColor(Color.rgb(45,19,95)); background=GradientDrawable().apply { setColor(Color.rgb(197,197,211)); cornerRadius=dp(12).toFloat() }; setOnClickListener { loadPreview() } }
-            addView(previewButton, spaced())
-            previewCard = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; visibility=View.GONE; setPadding(dp(16),dp(16),dp(16),dp(16)); background=GradientDrawable().apply { setColor(Color.rgb(223,223,229)); cornerRadius=dp(16).toFloat() } }
-            previewImage = ImageView(this@MainActivity).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
-            previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, dp(180)))
-            previewTitle = TextView(this@MainActivity).apply { textSize=17f; setTextColor(Color.rgb(34,0,34)); typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(4)) }
-            previewMeta = TextView(this@MainActivity).apply { textSize=13f; setTextColor(Color.DKGRAY) }
-            previewCard.addView(previewTitle); previewCard.addView(previewMeta)
-            addView(previewCard, spaced())
-            addView(TextView(this@MainActivity).apply { text = "Qualidade do vídeo"; textSize=12f; setTextColor(Color.DKGRAY); setPadding(0,dp(16),0,0) })
-            addView(quality, spaced())
-            addView(audio, spaced())
-            addView(button, spaced())
-            addView(updateButton, spaced())
-            addView(bar, spaced())
-            addView(status, spaced())
-        }) })
-        loadFonts(window.decorView)
-        applyLinearTheme()
-        readShared(intent)
-        requestNotificationPermission()
+            visibility = View.GONE
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        previewImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        previewTitle = TextView(this).apply { textSize = 16f; typeface = Typeface.DEFAULT_BOLD }
+        previewMeta = TextView(this).apply { textSize = 13f }
+        previewCard.addView(previewImage, LinearLayout.LayoutParams(-1, dp(170)))
+        previewCard.addView(previewTitle, spaced())
+        previewCard.addView(previewMeta, spaced())
+
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(28))
+            setBackgroundColor(Color.rgb(247, 248, 247))
+        }
+        val scroll = ScrollView(this).apply { clipToPadding = false; addView(page) }
+        setContentView(scroll)
+
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val menu = TextView(this).apply {
+            text = "☰"; textSize = 25f; gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(30, 32, 31))
+            background = pill(Color.WHITE, 999)
+            setOnClickListener {
+                PopupMenu(this@MainActivity, this).apply {
+                    menu.add("Início").setOnMenuItemClickListener { showTab(false); true }
+                    menu.add("Downloads").setOnMenuItemClickListener { showTab(true); true }
+                    menu.add("Ajuda").setOnMenuItemClickListener { showHelp(); true }
+                }.show()
+            }
+        }
+        toolbar.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val brand = TextView(this).apply {
+            text = "VIDEO DOWNLOADS"; textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(235, 75, 39))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val flame = TextView(this).apply {
+            text = "♨"; textSize = 23f; gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(235, 75, 39)); background = pill(Color.WHITE, 999)
+        }
+        toolbar.addView(flame, LinearLayout.LayoutParams(dp(48), dp(48)))
+        page.addView(toolbar)
+
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = pill(Color.WHITE, 999)
+        }
+        homeTab = tabButton("Home")
+        downloadsTab = tabButton("Downloads")
+        tabs.addView(homeTab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        tabs.addView(downloadsTab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        page.addView(tabs, spaced())
+
+        homeContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        downloadsContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        page.addView(homeContent, spaced())
+        page.addView(downloadsContent, spaced())
+
+        val inputCard = card()
+        inputCard.addView(TextView(this).apply {
+            text = "Cole o link do vídeo"; textSize = 13f; setTextColor(Color.rgb(105, 108, 108))
+        })
+        inputCard.addView(url, spaced())
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val paste = Button(this).apply {
+            text = "▣  Colar link"; isAllCaps = false
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                val clip = clipboard.primaryClip
+                if (clip != null && clip.itemCount > 0) url.setText(clip.getItemAt(0).coerceToText(this@MainActivity))
+                else status.text = "A área de transferência está vazia."
+            }
+        }
+        actions.addView(paste, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
+        actions.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f))
+        inputCard.addView(actions, spaced())
+        homeContent.addView(inputCard)
+
+        homeContent.addView(previewButton, spaced())
+        homeContent.addView(previewCard, spaced())
+        homeContent.addView(sectionTitle("Qualidade"))
+        homeContent.addView(quality, spaced())
+        homeContent.addView(audio, spaced())
+        homeContent.addView(bar, spaced())
+        homeContent.addView(status, spaced())
+        homeContent.addView(sectionTitle("Ações rápidas"), spaced())
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val browser = quickCard("◎", "Abrir navegador") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+        }
+        val help = quickCard("?", "Como baixar") { showHelp() }
+        quick.addView(browser, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginEnd = dp(8) })
+        quick.addView(help, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(8) })
+        homeContent.addView(quick, spaced())
+        homeContent.addView(updateButton, spaced())
+
+        downloadsContent.addView(sectionTitle("Armazenamento"))
+        val storageCard = card()
+        storageSummary = TextView(this).apply { textSize = 14f }
+        storageProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        storageCard.addView(storageSummary)
+        storageCard.addView(storageProgress, spaced())
+        downloadsContent.addView(storageCard, spaced())
+        downloadsContent.addView(sectionTitle("Arquivos baixados"), spaced())
+        refreshDownloads()
+        homeTab.setOnClickListener { showTab(false) }
+        downloadsTab.setOnClickListener { showTab(true) }
+        updateStorage()
+    }
+
+    private fun tabButton(label: String) = Button(this).apply {
+        text = label; isAllCaps = false; textSize = 14f
+        background = pill(Color.TRANSPARENT, 999)
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = pill(Color.WHITE, 20)
+    }
+
+    private fun sectionTitle(label: String) = TextView(this).apply {
+        text = label; textSize = 17f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.rgb(28, 30, 30)); setPadding(0, dp(18), 0, dp(4))
+    }
+
+    private fun quickCard(symbol: String, label: String, action: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+        background = pill(Color.WHITE, 18); setOnClickListener { action() }
+        addView(TextView(this@MainActivity).apply {
+            text = symbol; textSize = 27f; gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(235, 75, 39))
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = label; textSize = 12f; gravity = android.view.Gravity.CENTER
+            setTextColor(Color.rgb(45, 47, 47)); setPadding(0, dp(8), 0, 0)
+        })
+    }
+
+    private fun pill(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun showTab(downloads: Boolean) {
+        homeContent.visibility = if (downloads) View.GONE else View.VISIBLE
+        downloadsContent.visibility = if (downloads) View.VISIBLE else View.GONE
+        homeTab.background = pill(if (!downloads) Color.rgb(242, 243, 242) else Color.TRANSPARENT, 999)
+        downloadsTab.background = pill(if (downloads) Color.rgb(242, 243, 242) else Color.TRANSPARENT, 999)
+        if (downloads) refreshDownloads()
+    }
+
+    private fun showHelp() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Como baixar")
+            .setMessage("1. Cole o link do vídeo.\n2. Escolha a qualidade ou somente áudio.\n3. Toque em Baixar vídeo.\n\nO download continua em segundo plano e o arquivo é salvo na pasta Downloads.")
+            .setPositiveButton("Entendi", null).show()
+    }
+
+    private fun updateStorage() {
+        try {
+            val stat = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
+            val total = stat.totalBytes
+            val free = stat.availableBytes
+            val used = (total - free).coerceAtLeast(0)
+            val percent = if (total > 0) (used * 100 / total).toInt() else 0
+            storageSummary.text = "${formatBytes(used)} usados de ${formatBytes(total)}   •   ${percent}%"
+            storageProgress.progress = percent
+        } catch (_: Exception) {
+            storageSummary.text = "Armazenamento indisponível"
+        }
+    }
+
+    private fun refreshDownloads() {
+        if (!::downloadsContent.isInitialized) return
+        // A lista usa os arquivos reais da coleção Downloads do Android.
+        val keep = downloadsContent.childCount
+        while (downloadsContent.childCount > 3) downloadsContent.removeViewAt(downloadsContent.childCount - 1)
+        try {
+            val projection = arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, android.provider.MediaStore.MediaColumns.SIZE, android.provider.MediaStore.MediaColumns.DATE_ADDED)
+            val sort = "${android.provider.MediaStore.MediaColumns.DATE_ADDED} DESC"
+            contentResolver.query(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, null, null, sort)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(android.provider.MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndexOrThrow(android.provider.MediaStore.MediaColumns.SIZE)
+                var count = 0
+                while (cursor.moveToNext() && count < 30) {
+                    val name = cursor.getString(nameIndex) ?: continue
+                    val size = cursor.getLong(sizeIndex)
+                    val item = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(13), dp(14), dp(13))
+                        background = pill(Color.WHITE, 16)
+                    }
+                    item.addView(TextView(this).apply { text = name; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(35, 37, 37)) })
+                    item.addView(TextView(this).apply { text = formatBytes(size); textSize = 12f; setTextColor(Color.GRAY); setPadding(0, dp(5), 0, 0) })
+                    downloadsContent.addView(item, spaced())
+                    count++
+                }
+                if (count == 0) downloadsContent.addView(TextView(this).apply {
+                    text = "Seus arquivos baixados aparecerão aqui."; textSize = 14f
+                    setTextColor(Color.GRAY); setPadding(0, dp(12), 0, dp(12))
+                }, spaced())
+            }
+        } catch (_: Exception) {
+            downloadsContent.addView(TextView(this).apply {
+                text = "Não foi possível carregar os arquivos."; setTextColor(Color.GRAY)
+            }, spaced())
+        }
+        updateStorage()
+    }
+
+    private fun applyReferenceTheme() {
+        val background = Color.rgb(247, 248, 247)
+        val foreground = Color.rgb(28, 30, 30)
+        val muted = Color.rgb(112, 115, 115)
+        val orange = Color.rgb(239, 79, 39)
+        window.statusBarColor = background
+        window.navigationBarColor = background
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.setBackgroundColor(background)
+        fun style(view: View) {
+            when (view) {
+                is Button -> {
+                    view.isAllCaps = false; view.textSize = 14f
+                    val primary = view === button
+                    view.setTextColor(if (primary) Color.WHITE else foreground)
+                    view.background = pill(if (primary) Color.BLACK else Color.rgb(245, 246, 245), 999)
+                    view.minHeight = dp(44); view.elevation = 0f
+                }
+                is EditText -> {
+                    view.setTextColor(foreground); view.setHintTextColor(muted)
+                    view.textSize = 14f; view.background = pill(Color.rgb(250, 250, 250), 999)
+                    view.setPadding(dp(14), dp(12), dp(14), dp(12))
+                }
+                is CheckBox -> {
+                    view.setTextColor(foreground)
+                    view.buttonTintList = android.content.res.ColorStateList.valueOf(orange)
+                }
+                is TextView -> {
+                    if (view !is Button) view.setTextColor(if (view.textSize <= 13f) muted else foreground)
+                }
+                is ProgressBar -> {
+                    view.progressTintList = android.content.res.ColorStateList.valueOf(orange)
+                    view.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(235, 236, 235))
+                }
+            }
+            if (view is ViewGroup) for (i in 0 until view.childCount) style(view.getChildAt(i))
+        }
+        style(window.decorView)
+        previewCard.background = pill(Color.WHITE, 18)
+        previewTitle.setTextColor(foreground)
+        previewMeta.setTextColor(muted)
+        status.setTextColor(muted)
+        updateButton.setTextColor(foreground)
     }
 
     override fun onStart() {
