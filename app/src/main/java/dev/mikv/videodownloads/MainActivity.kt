@@ -197,6 +197,7 @@ class MainActivity : Activity() {
             }
 
         fun style(view: View) {
+            if (view is LinearLayout) view.setBackgroundColor(canvas)
             when (view) {
                 is Button -> {
                     val primary = view === button
